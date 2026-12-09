@@ -98,7 +98,7 @@ export default function Home() {
             {ai.facts?.length > 0 && <><b>Fatos confirmados</b><ul>{ai.facts.map((f, i) => <li key={i}>{f}</li>)}</ul></>}
             {ai.hypotheses?.length > 0 && <><b>Hipóteses (não confirmadas)</b><ul>{ai.hypotheses.map((f, i) => <li key={i}>{f}</li>)}</ul></>}
             {ai.services?.length > 0 && <p><b>Serviços recomendados:</b> {ai.services.join(', ')}</p>}
-            {ai.approach && <p><b>Abordagem:</b> {ai.approachi</p>}
+            {ai.approach && <p><b>Abordagem:</b> {ai.approach}</p>}
             {l.factors && <p className="mut">Composição do score: {Object.entries(l.factors).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>}
             {l.site_analysis?.evidence && <><b>Evidências ({new Date(l.site_analysis.checked_at).toLocaleString('pt-BR')})</b><ul>{l.site_analysis.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul></>}
             <label>Mensagem inicial (editável)<textarea defaultValue={l.message || ''} onBlur={(e) => e.target.value !== (l.message || '') && save({ message: e.target.value })} /></label>
