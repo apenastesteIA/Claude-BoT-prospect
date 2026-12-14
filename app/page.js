@@ -57,8 +57,11 @@ export default function Home() {
   const ai = l?.ai || {};
   return (
     <main>
-      <style>{`.row-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.row-h h2{margin:0}.wrap{white-space:normal!important;min-width:180px}.tabs{margin-bottom:12px}`}</style>
-      <h1>Bot de Prospecção Inteligente</h1>
+      <style>{`.brand-header{display:flex;align-items:center;gap:12px;margin:0 0 18px}.brand-header img{width:48px;height:48px;object-fit:contain;flex-shrink:0}.brand-header h1{margin:0;font-size:clamp(1.25rem,4vw,2rem);line-height:1.2}.row-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.row-h h2{margin:0}.wrap{white-space:normal!important;min-width:180px}.tabs{margin-bottom:12px}@media(max-width:480px){.brand-header{gap:9px}.brand-header img{width:40px;height:40px}}`}</style>
+      <header className="brand-header">
+        <img src="/logo.webp" alt="Logo do Bot de Prospecção Inteligente" />
+        <h1>Bot de Prospecção Inteligente</h1>
+      </header>
       <nav className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'pesquisa'} className={tab === 'pesquisa' ? '' : 'sec'} onClick={() => setTab('pesquisa')}>Pesquisa</button>
         <button role="tab" aria-selected={tab === 'historico'} className={tab === 'historico' ? '' : 'sec'} onClick={() => setTab('historico')}>Histórico</button>
