@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { db, fail, normPhone } from '../../../../../lib/db.js';
+import { db, fail, normPhone } from '../../../../../../lib/db.js';
 
 const snapshot = (campaign, recipients) => createHash('sha256')
   .update(JSON.stringify({
