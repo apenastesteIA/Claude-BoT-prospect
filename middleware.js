@@ -7,4 +7,4 @@ export function middleware(req) {
   if (ok) return NextResponse.next();
   return new Response('Autenticação necessária', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Bot de Prospecção"' } });
 }
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|api/whatsapp/webhook).*)'] };
