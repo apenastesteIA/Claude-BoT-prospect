@@ -62,6 +62,7 @@ export default function Home() {
         <img src="/logo.webp" alt="Logo do Bot de Prospecção Inteligente" />
         <h1>Bot de Prospecção Inteligente</h1>
       </header>
+      <div style={{marginBottom:12}}><a href="/whatsapp"><button type="button">Campanhas WhatsApp</button></a></div>
       <nav className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'pesquisa'} className={tab === 'pesquisa' ? '' : 'sec'} onClick={() => setTab('pesquisa')}>Pesquisa</button>
         <button role="tab" aria-selected={tab === 'historico'} className={tab === 'historico' ? '' : 'sec'} onClick={() => setTab('historico')}>Histórico</button>
