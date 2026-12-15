@@ -1,4 +1,4 @@
-import { db, fail, normPhone } from '../../../../lib/db.js';
+import { db, fail, normPhone } from '../../../lib/db.js';
 
 export async function POST(req) {
   try {
