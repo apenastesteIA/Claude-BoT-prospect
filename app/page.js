@@ -52,7 +52,6 @@ export default function Home() {
   };
   const l = leads.find((x) => x.id === sel);
   const save = async (p) => { try { await api('/api/leads', 'PATCH', { id: l.id, ...p }); await load(active); } catch (e) { setMsg(e.message); } };
-  const send = async () => { if (!confirm('Enviar a mensagem pelo WhatsApp Business Platform?')) return; try { await api('/api/send', 'POST', { id: l.id }); setMsg('Mensagem enviada.'); await load(active); } catch (e) { setMsg(e.message); } };
   const optout = async () => { try { await api('/api/optout', 'POST', { id: l.id }); await load(active); } catch (e) { setMsg(e.message); } };
   const ai = l?.ai || {};
   return (
@@ -108,9 +107,6 @@ export default function Home() {
             <label>Mensagem inicial (editável)<textarea defaultValue={l.message || ''} onBlur={(e) => e.target.value !== (l.message || '') && save({ message: e.target.value })} /></label>
             <label>Observações<textarea defaultValue={l.notes || ''} onBlur={(e) => e.target.value !== (l.notes || '') && save({ notes: e.target.value })} /></label>
             <label>Status<input defaultValue={l.status} onBlur={(e) => save({ status: e.target.value })} /></label>
-            <label>Base legal / autorização do contato (obrigatório para enviar)<input defaultValue={l.opt_in_basis || ''} onBlur={(e) => save({ opt_in_basis: e.target.value })} /></label>
-            <label><input type="checkbox" checked={!!l.approved} onChange={(e) => save({ approved: e.target.checked })} /> Aprovo o envio desta abordagem</label><br />
-            <button onClick={send} disabled={!l.approved || l.status === 'optout'}>Enviar pelo WhatsApp</button>
             <button className="bad" onClick={optout}>Registrar pedido de não receber mensagens</button>
           </section>
         )}
