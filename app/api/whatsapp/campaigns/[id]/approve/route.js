@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { db, fail } from '../../../../../lib/db.js';
+import { db, fail, normPhone } from '../../../../../lib/db.js';
 
 const snapshot = (campaign, recipients) => createHash('sha256')
   .update(JSON.stringify({
@@ -25,6 +25,30 @@ export async function POST(req, { params }) {
       return fail(new Error('A campanha foi alterada. Gere uma nova revisão antes de aprovar.'), 409);
     }
     if (!recipients?.length) return fail(new Error('Não há contatos com consentimento válido para aprovar.'), 400);
+
+    // Revalida consentimento e supressão no momento da aprovação, não apenas na criação.
+    const businessIds = recipients.map(r => r.business_id);
+    const phones = recipients.map(r => normPhone(r.phone));
+    const [{ data: consents, error: consentError }, { data: suppressions, error: suppressionError }] = await Promise.all([
+      db.from('whatsapp_consents').select('id,business_id,phone,status,captured_at')
+        .in('business_id', businessIds).order('captured_at', { ascending: false }),
+      db.from('suppressions').select('phone').in('phone', phones),
+    ]);
+    if (consentError) throw consentError;
+    if (suppressionError) throw suppressionError;
+    const suppressed = new Set((suppressions || []).map(x => normPhone(x.phone)));
+    const latest = new Map();
+    for (const consent of consents || []) {
+      const key = consent.business_id + ':' + normPhone(consent.phone);
+      if (!latest.has(key)) latest.set(key, consent);
+    }
+    for (const recipient of recipients) {
+      const phone = normPhone(recipient.phone);
+      const current = latest.get(recipient.business_id + ':' + phone);
+      if (suppressed.has(phone) || !current || current.status !== 'granted' || current.id !== recipient.consent_id) {
+        return fail(new Error('Um destinatário perdeu a autorização ou entrou na lista de bloqueio. Crie uma nova revisão da campanha.'), 409);
+      }
+    }
 
     const { error } = await db.from('whatsapp_campaigns').update({
       status: 'approved', approved_at: new Date().toISOString(),
