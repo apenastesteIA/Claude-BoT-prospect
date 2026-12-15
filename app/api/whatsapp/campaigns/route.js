@@ -40,7 +40,7 @@ export async function POST(req) {
     const phones = businesses.map(b => normPhone(b.phone)).filter(Boolean);
     const [{ data: consents, error: cErr }, { data: suppressions, error: sErr }] = await Promise.all([
       db.from('whatsapp_consents').select('id,business_id,phone,status,captured_at,scope')
-        .in('business_id', businesses.map(b => b.id)).eq('status', 'granted').order('captured_at', { ascending: false }),
+        .in('business_id', businesses.map(b => b.id)).order('captured_at', { ascending: false }),
       phones.length ? db.from('suppressions').select('phone').in('phone', phones) : Promise.resolve({ data: [], error: null }),
     ]);
     if (cErr) throw cErr;
@@ -57,7 +57,7 @@ export async function POST(req) {
       const phone = normPhone(b.phone);
       if (!phone || suppressed.has(phone)) continue;
       const consent = latestConsent.get(b.id + ':' + phone);
-      if (!consent || !consent.scope) continue;
+      if (!consent || consent.status !== 'granted' || !consent.scope) continue;
       eligible.push({ business_id: b.id, consent_id: consent.id, phone, status: 'pending' });
     }
 
