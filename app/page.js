@@ -35,6 +35,7 @@ export default function Home() {
       if (d.search_id) pick(d.search_id);
       setProg({ done: 0, total: d.ids.length, dup: d.duplicates });
       if (!d.ids.length) setMsg('Nenhum estabelecimento novo encontrado' + (d.duplicates ? ` (${d.duplicates} já estavam salvos).` : '.'));
+      if (d.note) setMsg(d.note);
       for (let i = 0; i < d.ids.length && !cancel.current; i += 3) {
         await api('/api/analyze', 'POST', { ids: d.ids.slice(i, i + 3) });
         setProg((p) => ({ ...p, done: Math.min(i + 3, d.ids.length) }));
@@ -75,6 +76,7 @@ export default function Home() {
           {plan && (
             <div>
               <p><b>Plano da IA</b><br />Segmento: {plan.segment} — Local: {plan.location}<br />Buscas: {plan.queries.join(' | ')}</p>
+              {plan.website_filter && plan.website_filter !== 'qualquer' && <p>Filtro de site: <b>{plan.website_filter === 'sem_site' ? 'somente negócios sem site' : 'somente negócios com site'}</b></p>}
               <label>Limite de estabelecimentos (máx. 100)<input type="number" min="1" max="100" value={plan.limit} onChange={(e) => setPlan({ ...plan, limit: +e.target.value })} /></label>
               {plan.missing.length > 0 ? <ul>{plan.missing.map((q) => <li key={q}>{q}</li>)}</ul> : <button onClick={run} disabled={!!prog}>Confirmar e pesquisar</button>}
             </div>
