@@ -100,7 +100,9 @@ export default function WhatsAppPage() {
         </div>
         {!campaigns.length ? <p className="mut">Nenhuma campanha criada.</p> : campaigns.map(c => <article key={c.id} style={{padding:'12px 0',borderBottom:'1px solid var(--line)'}}>
           <b>{c.name}</b><p className="mut">Modelo: {c.template_name} · Destinatários selecionados: {c.recipient_count} · Elegíveis: {c.eligible_count} · Estado: {c.status}</p>
-          {c.status === 'review' && <button disabled={loading || !c.eligible_count} onClick={()=>approve(c.id)}>Aprovar campanha</button>}\n          {c.status === 'approved' && <button disabled={loading} onClick={()=>send(c.id)}>Enviar lote (até 20)</button>}\n          {c.status === 'sending' && <button disabled={loading} onClick={()=>send(c.id)}>Continuar envio (até 20)</button>}
+          {c.status === 'review' && <button disabled={loading || !c.eligible_count} onClick={()=>approve(c.id)}>Aprovar campanha</button>}
+          {c.status === 'approved' && <button disabled={loading} onClick={()=>send(c.id)}>Enviar lote (até 20)</button>}
+          {c.status === 'sending' && <button disabled={loading} onClick={()=>send(c.id)}>Continuar envio (até 20)</button>}
         </article>)}
       </section>
       <section className="card">
