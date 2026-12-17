@@ -13,6 +13,9 @@ const snapshot = (campaign, recipients) => createHash('sha256')
 
 export async function POST(req, { params }) {
   try {
+    const admin = req.headers.get('x-authenticated-admin');
+    if (!admin) return fail(new Error('Autenticação administrativa obrigatória.'), 401);
+
     const { data: campaign, error: cErr } = await db.from('whatsapp_campaigns')
       .select('*').eq('id', params.id).single();
     if (cErr) throw cErr;
@@ -26,7 +29,6 @@ export async function POST(req, { params }) {
     }
     if (!recipients?.length) return fail(new Error('Não há contatos com consentimento válido para aprovar.'), 400);
 
-    // Revalida consentimento e supressão no momento da aprovação, não apenas na criação.
     const businessIds = recipients.map(r => r.business_id);
     const phones = recipients.map(r => normPhone(r.phone));
     const [{ data: consents, error: consentError }, { data: suppressions, error: suppressionError }] = await Promise.all([
@@ -50,11 +52,12 @@ export async function POST(req, { params }) {
       }
     }
 
-    const { error } = await db.from('whatsapp_campaigns').update({
+    const { data: updated, error } = await db.from('whatsapp_campaigns').update({
       status: 'approved', approved_at: new Date().toISOString(),
-      approved_by: 'admin', updated_at: new Date().toISOString(),
-    }).eq('id', campaign.id).eq('status', 'review');
+      approved_by: admin, updated_at: new Date().toISOString(),
+    }).eq('id', campaign.id).eq('status', 'review').select('id').maybeSingle();
     if (error) throw error;
-    return Response.json({ ok: true, status: 'approved', message: 'Aprovação registrada. O envio ainda não está habilitado nesta etapa.' });
+    if (!updated) return fail(new Error('A campanha mudou durante a aprovação. Atualize e tente novamente.'), 409);
+    return Response.json({ ok: true, status: 'approved', approved_by: admin, message: 'Aprovação registrada. O envio ainda depende da ativação explícita e da validação do template.' });
   } catch (e) { return fail(e); }
 }
