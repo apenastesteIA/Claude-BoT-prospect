@@ -1,4 +1,4 @@
-import { db, fail } from '../../../../../lib/db.js';
+import { db, fail } from '../../../../../../lib/db.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,7 +101,7 @@ export async function POST(req, { params }) {
 
     const { count: remaining, error: countError } = await db.from('whatsapp_campaign_recipients')
       .select('id', { count: 'exact', head: true })
-      .eq('campaign_id', campaign.id).eq('status', 'pending');
+      .eq('campaign_id', campaign.id).in('status', ['pending', 'sending']);
     if (countError) throw countError;
 
     if (!remaining) {
