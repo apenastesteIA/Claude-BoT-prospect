@@ -47,7 +47,18 @@ export default function WhatsAppPage() {
     setLoading(false);
   };
 
-  const send = async (id) => {\n    if (!confirm('Confirma iniciar o envio deste lote? Serão enviados apenas modelos aprovados pela Meta para contatos com consentimento válido.')) return;\n    setLoading(true); setMessage('');\n    try {\n      const result = await api(`/api/whatsapp/campaigns/${id}/send`, 'POST', {});\n      setMessage(result.message || 'Lote processado.');\n      await refresh();\n    } catch (e) { setMessage(e.message); }\n    setLoading(false);\n  };\n\n  const approve = async (id) => {
+  const send = async (id) => {
+    if (!confirm('Confirma iniciar o envio deste lote? Serão enviados apenas modelos aprovados pela Meta para contatos com consentimento válido.')) return;
+    setLoading(true); setMessage('');
+    try {
+      const result = await api(`/api/whatsapp/campaigns/${id}/send`, 'POST', {});
+      setMessage(result.message || 'Lote processado.');
+      await refresh();
+    } catch (e) { setMessage(e.message); }
+    setLoading(false);
+  };
+
+  const approve = async (id) => {
     if (!confirm('Confirma a aprovação manual desta campanha? A aprovação não envia mensagens imediatamente.')) return;
     setLoading(true); setMessage('');
     try {
