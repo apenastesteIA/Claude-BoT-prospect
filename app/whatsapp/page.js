@@ -47,8 +47,8 @@ export default function WhatsAppPage() {
     setLoading(false);
   };
 
-  const approve = async (id) => {
-    if (!confirm('Confirma a aprovação desta campanha? A aprovação não inicia o envio nesta versão.')) return;
+  const send = async (id) => {\n    if (!confirm('Confirma iniciar o envio deste lote? Serão enviados apenas modelos aprovados pela Meta para contatos com consentimento válido.')) return;\n    setLoading(true); setMessage('');\n    try {\n      const result = await api(`/api/whatsapp/campaigns/${id}/send`, 'POST', {});\n      setMessage(result.message || 'Lote processado.');\n      await refresh();\n    } catch (e) { setMessage(e.message); }\n    setLoading(false);\n  };\n\n  const approve = async (id) => {
+    if (!confirm('Confirma a aprovação manual desta campanha? A aprovação não envia mensagens imediatamente.')) return;
     setLoading(true); setMessage('');
     try {
       const result = await api(`/api/whatsapp/campaigns/${id}/approve`, 'POST', {});
@@ -89,13 +89,13 @@ export default function WhatsAppPage() {
         </div>
         {!campaigns.length ? <p className="mut">Nenhuma campanha criada.</p> : campaigns.map(c => <article key={c.id} style={{padding:'12px 0',borderBottom:'1px solid var(--line)'}}>
           <b>{c.name}</b><p className="mut">Modelo: {c.template_name} · Destinatários selecionados: {c.recipient_count} · Elegíveis: {c.eligible_count} · Estado: {c.status}</p>
-          {c.status === 'review' && <button disabled={loading || !c.eligible_count} onClick={()=>approve(c.id)}>Aprovar campanha</button>}
+          {c.status === 'review' && <button disabled={loading || !c.eligible_count} onClick={()=>approve(c.id)}>Aprovar campanha</button>}\n          {c.status === 'approved' && <button disabled={loading} onClick={()=>send(c.id)}>Enviar lote (até 20)</button>}\n          {c.status === 'sending' && <button disabled={loading} onClick={()=>send(c.id)}>Continuar envio (até 20)</button>}
         </article>)}
       </section>
       <section className="card">
         <h2>Estado da integração</h2>
-        <p>O número ainda está no WhatsApp pessoal. Migração, onboarding oficial da Meta, webhook e configuração das credenciais ainda precisam ser concluídos.</p>
-        <p><b>Importante:</b> aprovar uma campanha não envia mensagens nesta versão. Não cole tokens, segredos ou códigos de verificação nesta página ou no chat.</p>
+        <p>O envio usa a WhatsApp Cloud API oficial. Cada clique processa até 20 destinatários, sujeito ao limite diário do banco. Confirme que o número remetente está habilitado na Meta e que o nome do modelo corresponde exatamente a um template aprovado.</p>
+        <p><b>Importante:</b> a aprovação manual não dispara mensagens. O botão Enviar lote inicia a chamada à Meta. Faça primeiro o teste com número de teste e um destinatário controlado. Não cole tokens, segredos ou códigos de verificação nesta página ou no chat.</p>
       </section>
     </main>
   );
