@@ -4,10 +4,9 @@ import { db, fail, normPhone } from '../../../../../../lib/db.js';
 const snapshot = (campaign, recipients) => createHash('sha256')
   .update(JSON.stringify({
     name: campaign.name,
-    template_name: campaign.template_name,
-    language_code: campaign.language_code,
+    message_preview: campaign.message_preview,
     recipients: recipients.map(r => ({ business_id: r.business_id, phone: r.phone, consent_id: r.consent_id }))
-      .sort((a,b) => a.business_id.localeCompare(b.business_id)),
+      .sort((a,b) => String(a.business_id).localeCompare(String(b.business_id))),
   }))
   .digest('hex');
 
@@ -16,16 +15,18 @@ export async function POST(req, { params }) {
     const admin = req.headers.get('x-authenticated-admin');
     if (!admin) return fail(new Error('Autenticação administrativa obrigatória.'), 401);
 
-    const { data: campaign, error: cErr } = await db.from('whatsapp_campaigns')
+    const { data: campaign, error: campaignError } = await db.from('whatsapp_campaigns')
       .select('*').eq('id', params.id).single();
-    if (cErr) throw cErr;
+    if (campaignError) throw campaignError;
     if (campaign.status !== 'review') return fail(new Error('Somente campanhas em revisão podem ser aprovadas.'), 409);
-    const { data: recipients, error: rErr } = await db.from('whatsapp_campaign_recipients')
+
+    const { data: recipients, error: recipientsError } = await db.from('whatsapp_campaign_recipients')
       .select('business_id,phone,consent_id').eq('campaign_id', campaign.id).order('business_id');
-    if (rErr) throw rErr;
+    if (recipientsError) throw recipientsError;
+
     const actualHash = snapshot(campaign, recipients || []);
     if (!campaign.approval_snapshot_hash || actualHash !== campaign.approval_snapshot_hash) {
-      return fail(new Error('A campanha foi alterada. Gere uma nova revisão antes de aprovar.'), 409);
+      return fail(new Error('A campanha ou a mensagem foi alterada. Gere uma nova revisão antes de aprovar.'), 409);
     }
     if (!recipients?.length) return fail(new Error('Não há contatos com consentimento válido para aprovar.'), 400);
 
@@ -38,7 +39,8 @@ export async function POST(req, { params }) {
     ]);
     if (consentError) throw consentError;
     if (suppressionError) throw suppressionError;
-    const suppressed = new Set((suppressions || []).map(x => normPhone(x.phone)));
+
+    const suppressed = new Set((suppressions || []).map(item => normPhone(item.phone)));
     const latest = new Map();
     for (const consent of consents || []) {
       const key = consent.business_id + ':' + normPhone(consent.phone);
@@ -58,6 +60,10 @@ export async function POST(req, { params }) {
     }).eq('id', campaign.id).eq('status', 'review').select('id').maybeSingle();
     if (error) throw error;
     if (!updated) return fail(new Error('A campanha mudou durante a aprovação. Atualize e tente novamente.'), 409);
-    return Response.json({ ok: true, status: 'approved', approved_by: admin, message: 'Aprovação registrada. O envio ainda depende da ativação explícita e da validação do template.' });
-  } catch (e) { return fail(e); }
+
+    return Response.json({
+      ok: true, status: 'approved', approved_by: admin,
+      message: 'Aprovação registrada. O envio permanece manual e depende do acionamento pelo painel.',
+    });
+  } catch (error) { return fail(error); }
 }
