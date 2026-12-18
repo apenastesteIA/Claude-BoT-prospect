@@ -6,17 +6,16 @@ export const dynamic = 'force-dynamic';
 const snapshot = (campaign, recipients) => createHash('sha256')
   .update(JSON.stringify({
     name: campaign.name,
-    template_name: campaign.template_name,
-    language_code: campaign.language_code,
+    message_preview: campaign.message_preview,
     recipients: recipients.map(r => ({ business_id: r.business_id, phone: r.phone, consent_id: r.consent_id }))
-      .sort((a,b) => a.business_id.localeCompare(b.business_id)),
+      .sort((a,b) => String(a.business_id).localeCompare(String(b.business_id))),
   }))
   .digest('hex');
 
 export async function GET() {
   try {
     const { data, error } = await db.from('whatsapp_campaigns')
-      .select('id,name,status,template_name,language_code,recipient_count,eligible_count,created_at,approved_at')
+      .select('id,name,status,message_preview,recipient_count,eligible_count,created_at,approved_at')
       .order('created_at', { ascending: false }).limit(100);
     if (error) throw error;
     return Response.json({ campaigns: data || [] });
@@ -27,9 +26,12 @@ export async function POST(req) {
   try {
     const body = await req.json();
     const name = String(body.name || '').trim();
-    const template_name = String(body.template_name || '').trim();
+    const message = String(body.message || body.message_preview || '').trim();
     const businessIds = [...new Set((Array.isArray(body.business_ids) ? body.business_ids : []).filter(x => typeof x === 'string'))];
-    if (!name || !template_name || !businessIds.length) return fail(new Error('Informe nome, modelo aprovado e ao menos um estabelecimento.'), 400);
+    if (!name || !message || !businessIds.length) {
+      return fail(new Error('Informe nome, texto da mensagem e ao menos um estabelecimento.'), 400);
+    }
+    if (message.length > 4096) return fail(new Error('A mensagem ultrapassa o limite de 4096 caracteres.'), 400);
     if (businessIds.length > 500) return fail(new Error('Uma campanha pode conter no máximo 500 contatos.'), 400);
 
     const { data: businesses, error: bErr } = await db.from('businesses')
@@ -53,33 +55,42 @@ export async function POST(req) {
     }
 
     const eligible = [];
-    for (const b of businesses) {
-      const phone = normPhone(b.phone);
+    for (const business of businesses) {
+      const phone = normPhone(business.phone);
       if (!phone || suppressed.has(phone)) continue;
-      const consent = latestConsent.get(b.id + ':' + phone);
+      const consent = latestConsent.get(business.id + ':' + phone);
       if (!consent || consent.status !== 'granted' || !consent.scope) continue;
-      eligible.push({ business_id: b.id, consent_id: consent.id, phone, status: 'pending' });
+      eligible.push({ business_id: business.id, consent_id: consent.id, phone, status: 'pending' });
     }
 
     const campaignInsert = await db.from('whatsapp_campaigns').insert({
-      name, template_name, language_code: String(body.language_code || 'pt_BR'),
-      status: 'review', recipient_count: businesses.length, eligible_count: eligible.length,
-      message_preview: String(body.message_preview || '').slice(0, 2000),
+      name,
+      // Mantém as colunas antigas do banco sem exigir migração: este valor legado
+      // não é mais usado para chamar a Meta; o texto real fica em message_preview.
+      template_name: 'evolution_text',
+      language_code: 'pt_BR',
+      status: 'review',
+      recipient_count: businesses.length,
+      eligible_count: eligible.length,
+      message_preview: message,
     }).select('*').single();
     if (campaignInsert.error) throw campaignInsert.error;
     const campaign = campaignInsert.data;
+
     if (eligible.length) {
       const { error } = await db.from('whatsapp_campaign_recipients')
-        .insert(eligible.map(r => ({ ...r, campaign_id: campaign.id })));
+        .insert(eligible.map(recipient => ({ ...recipient, campaign_id: campaign.id })));
       if (error) {
         await db.from('whatsapp_campaigns').delete().eq('id', campaign.id);
         throw error;
       }
     }
+
     const hash = snapshot(campaign, eligible);
     const { error: updateError } = await db.from('whatsapp_campaigns')
       .update({ approval_snapshot_hash: hash, updated_at: new Date().toISOString() }).eq('id', campaign.id);
     if (updateError) throw updateError;
+
     return Response.json({
       campaign: { ...campaign, approval_snapshot_hash: hash, eligible_count: eligible.length },
       excluded_count: businesses.length - eligible.length,
