@@ -67,6 +67,14 @@ services:
       - key: LANGUAGE
         value: pt-BR
 
+  - type: keyvalue
+    name: evolution-redis
+    region: oregon
+    plan: free
+    maxmemoryPolicy: noeviction
+    persistenceMode: off
+    ipAllowList: []
+
 databases:
   - name: evolution-db
     databaseName: evolution_vqpb
