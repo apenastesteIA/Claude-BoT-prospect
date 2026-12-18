@@ -11,6 +11,12 @@ export async function POST(req, { params }) {
       return json({ error: 'Autenticação administrativa obrigatória.' }, 401);
     }
 
+    // Pré-validação antes de reservar destinatários: uma configuração ausente
+    // nunca deve consumir a cota diária nem deixar contatos presos em "sending".
+    if (!process.env.EVOLUTION_API_URL || !process.env.EVOLUTION_INSTANCE_NAME || !process.env.EVOLUTION_API_KEY) {
+      return json({ error: 'Evolution API não configurada. Defina EVOLUTION_API_URL, EVOLUTION_INSTANCE_NAME e EVOLUTION_API_KEY no Vercel Preview.' }, 503);
+    }
+
     const { data: settings, error: settingsError } = await db.from('whatsapp_settings')
       .select('sending_enabled,daily_send_limit').eq('id', true).single();
     if (settingsError) throw settingsError;
@@ -25,8 +31,10 @@ export async function POST(req, { params }) {
     if (!['approved', 'sending'].includes(campaign.status)) {
       return json({ error: 'A campanha precisa estar aprovada antes do envio.' }, 409);
     }
+
     const message = String(campaign.message_preview || '').trim();
     if (!message) return json({ error: 'A campanha não possui texto de mensagem.' }, 400);
+    if (message.length > 4096) return json({ error: 'A mensagem ultrapassa o limite de 4096 caracteres.' }, 400);
 
     const batchSize = Math.min(20, Math.max(1, Number(settings.daily_send_limit || 20)));
     const { data: recipients, error: claimError } = await db.rpc('claim_whatsapp_campaign_recipients', {
@@ -56,39 +64,20 @@ export async function POST(req, { params }) {
     const results = [];
 
     for (const recipient of recipients) {
+      let delivery;
       try {
-        const result = await sendEvolutionText({ number: recipient.phone, text: message });
-        const sentAt = new Date().toISOString();
-        const messageId = result.messageId;
-        const { error: messageError } = await db.from('whatsapp_messages').insert({
-          business_id: recipient.business_id,
-          campaign_id: campaign.id,
-          phone: result.number,
-          wa_message_id: messageId,
-          direction: 'outbound',
-          message_type: 'text',
-          message_text: message,
-          status: 'sent',
-          occurred_at: sentAt,
-        });
-        if (messageError && messageError.code !== '23505') throw messageError;
-
-        const { error: updateError } = await db.from('whatsapp_campaign_recipients')
-          .update({ status: 'sent', wa_message_id: messageId, sent_at: sentAt, last_error: null })
-          .eq('id', recipient.id).eq('status', 'sending');
-        if (updateError) throw updateError;
-        sent += 1;
-        results.push({ recipient_id: recipient.id, status: 'sent' });
+        delivery = await sendEvolutionText({ number: recipient.phone, text: message });
       } catch (error) {
         const ambiguous = error?.code === 'EVOLUTION_TIMEOUT' || error?.name === 'AbortError' ||
           /network|fetch failed|socket|timeout|tempo limite/i.test(String(error?.message || ''));
         const errorText = String(error?.message || 'Falha no envio pela Evolution API.').slice(0, 500);
         if (ambiguous) {
-          // Nunca recoloca automaticamente uma tentativa ambígua na fila:
-          // a mensagem pode ter sido entregue mesmo sem resposta HTTP recebida.
-          await db.from('whatsapp_campaign_recipients')
+          // O servidor pode ter recebido o POST mesmo sem a resposta chegar.
+          // Mantemos "sending" para conferência e nunca reenviamos automaticamente.
+          const { error: updateError } = await db.from('whatsapp_campaign_recipients')
             .update({ last_error: 'Resultado indeterminado. Confira a conversa no WhatsApp antes de qualquer reenvio: ' + errorText })
             .eq('id', recipient.id).eq('status', 'sending');
+          if (updateError) throw updateError;
           needsReconciliation += 1;
           results.push({ recipient_id: recipient.id, status: 'needs_reconciliation' });
         } else {
@@ -99,7 +88,31 @@ export async function POST(req, { params }) {
           failed += 1;
           results.push({ recipient_id: recipient.id, status: 'failed', error: errorText });
         }
+        continue;
       }
+
+      // A Evolution confirmou HTTP 2xx. Falhas no banco após esse ponto deixam
+      // o destinatário em "sending", exigindo reconciliação e evitando duplicatas.
+      const sentAt = new Date().toISOString();
+      const { error: messageError } = await db.from('whatsapp_messages').insert({
+        business_id: recipient.business_id,
+        campaign_id: campaign.id,
+        phone: delivery.number,
+        wa_message_id: delivery.messageId,
+        direction: 'outbound',
+        message_type: 'text',
+        message_text: message,
+        status: 'sent',
+        occurred_at: sentAt,
+      });
+      if (messageError && messageError.code !== '23505') throw messageError;
+
+      const { error: updateError } = await db.from('whatsapp_campaign_recipients')
+        .update({ status: 'sent', wa_message_id: delivery.messageId, sent_at: sentAt, last_error: null })
+        .eq('id', recipient.id).eq('status', 'sending');
+      if (updateError) throw updateError;
+      sent += 1;
+      results.push({ recipient_id: recipient.id, status: 'sent' });
     }
 
     const { count: remaining, error: countError } = await db.from('whatsapp_campaign_recipients')
